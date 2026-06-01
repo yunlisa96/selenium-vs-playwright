@@ -1,0 +1,3 @@
+selenium>=4.20
+playwright>=1.44
+pytest>=8.0
