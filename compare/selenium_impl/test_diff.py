@@ -47,14 +47,26 @@ def timed(tc, loc, fn):
         raise
 
 
+def safe_click(driver, wait, by, selector):
+    """광고 iframe 등이 클릭을 가로채는 flaky 대응 (트러블슈팅 3-2).
+    1차: 클릭 가능해질 때까지 대기 후 일반 클릭
+    2차: 가려져서 실패하면 JS 클릭으로 우회"""
+    el = wait.until(EC.element_to_be_clickable((by, selector)))
+    try:
+        el.click()
+    except Exception:
+        driver.execute_script("arguments[0].click();", el)
+    return el
+
+
 # ── 시나리오 A: 동적 로딩 (auto-wait vs 명시적 wait) ──────────────
 # Selenium은 명시적 WebDriverWait가 필수. 빼면 즉시 flaky.
 def test_A_dynamic_loading(driver):
     def body():
         driver.get(f"{BASE}/dynamic-loading/1")
         wait = WebDriverWait(driver, 10)
-        # 1) 버튼이 클릭 가능해질 때까지 명시적 대기
-        wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR, "#start button"))).click()
+        # 1) 버튼이 클릭 가능해질 때까지 대기 + 광고 가림 대비 (safe_click)
+        safe_click(driver, wait, By.CSS_SELECTOR, "#start button")
         # 2) 숨겨진 요소가 보일 때까지 또 명시적 대기
         el = wait.until(EC.visibility_of_element_located((By.ID, "finish")))
         assert "hello world" in el.text.lower()
@@ -89,8 +101,8 @@ def test_C_locator(driver):
         wait.until(EC.presence_of_element_located(
             (By.CSS_SELECTOR, "input#username"))).send_keys("practice")
         driver.find_element(By.CSS_SELECTOR, "input#password").send_keys("SuperSecretPassword!")
-        # 버튼을 XPath로 텍스트 매칭 (시맨틱 로케이터 부재 우회)
-        driver.find_element(By.XPATH, "//button[@type='submit']").click()
+        # 버튼 클릭 — 광고 iframe 가림 대비 safe_click 사용
+        safe_click(driver, wait, By.XPATH, "//button[@type='submit']")
         msg = wait.until(EC.presence_of_element_located((By.ID, "flash")))
         assert "secure area" in msg.text.lower()
     # 구조적 셀렉터 사용 = 가독성/안정성 측면 비교 지점
